@@ -1,0 +1,42 @@
+# Bare-torchrun multi-pod networking · StatefulSet (pairs with headless-service.yaml)
+#
+# Usage: see the header comment in headless-service.yaml.
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: hello-plain
+  namespace: minimesh
+spec:
+  serviceName: hello-plain
+  replicas: 3
+  podManagementPolicy: Parallel     # all three pods start at once; rendezvous makes them wait for each other
+  selector:
+    matchLabels:
+      app: hello-plain
+  template:
+    metadata:
+      labels:
+        app: hello-plain
+    spec:
+      containers:
+        - name: pytorch
+          image: minimesh:cpu
+          command: ["torchrun"]
+          args:
+            - --nnodes=3
+            - --nproc-per-node=1
+            - --rdzv-backend=c10d
+            # Stable DNS of pod 0: fixed StatefulSet pod names + headless service
+            - --rdzv-endpoint=hello-plain-0.hello-plain.minimesh.svc.cluster.local:29500
+            - deploy/torchrun/hello_distributed.py
+            - --backend=gloo
+          ports:
+            - containerPort: 29500
+              name: rendezvous
+          resources:
+            requests:
+              cpu: "500m"
+              memory: "512Mi"
+            limits:
+              cpu: "1"
+              memory: "1Gi"

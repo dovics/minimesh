@@ -1,0 +1,30 @@
+# Multi-pod bare torchrun (no operator): StatefulSet + headless service + c10d rendezvous
+#
+# How it works: StatefulSet gives every pod a stable DNS name
+# (<pod>.<service>.<ns>.svc.cluster.local); all workers rendezvous at pod 0:
+#   torchrun --nnodes=3 --rdzv-backend=c10d \
+#     --rdzv-endpoint=hello-plain-0.hello-plain.minimesh.svc.cluster.local:29500
+# The three pods meet at rendezvous and form a world_size=3 job.
+#
+# This is the tutorial's main orchestration path: networking details fully
+# explicit, no training operator involved.
+#
+# Usage:
+#   kubectl apply -f deploy/torchrun/headless-service.yaml
+#   kubectl apply -f deploy/torchrun/statefulset.yaml
+#   kubectl -n minimesh logs hello-plain-0 -c pytorch | grep '^\[hello\]'
+apiVersion: v1
+kind: Service
+metadata:
+  name: hello-plain
+  namespace: minimesh
+  labels:
+    app: hello-plain
+spec:
+  clusterIP: None          # headless: DNS resolves straight to pod IPs
+  selector:
+    app: hello-plain
+  ports:
+    - name: rendezvous
+      port: 29500
+      targetPort: 29500

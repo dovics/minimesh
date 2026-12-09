@@ -1,0 +1,35 @@
+# minimesh · CUDA image (L2 tier; requires NVIDIA GPUs to run)
+#
+# Based on the official PyTorch runtime image (bundles NCCL);
+# the training code is identical to the CPU image, only the backend changes to nccl.
+#
+# Build (from the repo root):
+#   docker build -f deploy/images/Dockerfile.cuda -t minimesh:cuda .
+#
+# Single-node multi-GPU run (requires nvidia-container-toolkit):
+#   docker run --rm --gpus all minimesh:cuda \
+#     torchrun --nproc-per-node=<#GPUs> deploy/torchrun/hello_distributed.py --backend nccl
+#
+# In K8s: GPU nodes + nvidia.com/gpu resource requests, see docs/environment.md Appendix B.
+#
+# To pin a different base image version, override BASE_IMAGE, e.g.:
+#   docker build -f deploy/images/Dockerfile.cuda -t minimesh:cuda \
+#     --build-arg BASE_IMAGE=pytorch/pytorch:2.6.0-cuda12.4-cudnn9-runtime .
+
+ARG BASE_IMAGE=pytorch/pytorch:2.5.1-cuda12.4-cudnn9-runtime
+FROM ${BASE_IMAGE}
+
+ENV PYTHONUNBUFFERED=1 \
+    PYTHONDONTWRITEBYTECODE=1 \
+    # ---- NCCL debug & communication presets ----
+    OMP_NUM_THREADS=1 \
+    NCCL_DEBUG=INFO \
+    NCCL_SOCKET_IFNAME=eth0
+
+WORKDIR /workspace
+
+# The image already carries CUDA torch; only the repo code is added
+COPY deploy/torchrun/hello_distributed.py /workspace/deploy/torchrun/hello_distributed.py
+
+# torchrun ships with torch
+CMD ["torchrun", "--nproc-per-node=1", "deploy/torchrun/hello_distributed.py", "--backend", "nccl"]

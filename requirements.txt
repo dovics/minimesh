@@ -1,0 +1,5 @@
+# Project dependencies (shared by training & tests; runtime primarily uses the deploy/images/ container images)
+torch>=2.2
+transformers>=4.51     # required by the vendored upstream MiniMind model code (model/)
+numpy
+pytest

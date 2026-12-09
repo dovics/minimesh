@@ -1,0 +1,41 @@
+# minimesh · CPU image
+#
+# The tutorial's mainline image (L1 gloo / L3 kind multi-pod): python slim +
+# CPU-only PyTorch, with the torchrun entrypoint and communication-backend
+# environment presets.
+#
+# Build (from the repo root):
+#   docker build -f deploy/images/Dockerfile.cpu -t minimesh:cpu .
+#
+# Run locally (torchrun hello-world):
+#   docker run --rm minimesh:cpu \
+#     torchrun --nproc-per-node=2 --rdzv-backend=c10d --rdzv-endpoint=localhost:29400 \
+#     deploy/torchrun/hello_distributed.py --backend gloo
+#
+# To pin a different base image version, override BASE_IMAGE, e.g.:
+#   docker build -f deploy/images/Dockerfile.cpu -t minimesh:cpu \
+#     --build-arg BASE_IMAGE=python:3.12-slim .
+
+ARG BASE_IMAGE=python:3.11-slim
+FROM ${BASE_IMAGE}
+
+ENV PYTHONUNBUFFERED=1 \
+    PYTHONDONTWRITEBYTECODE=1 \
+    PIP_NO_CACHE_DIR=1 \
+    PIP_DISABLE_PIP_VERSION_CHECK=1 \
+    # ---- communication backend presets (gloo) ----
+    OMP_NUM_THREADS=1 \
+    GLOO_SOCKET_IFNAME=eth0
+
+WORKDIR /workspace
+
+# CPU-only torch (roughly 1/10 the size of the CUDA build)
+RUN pip install --no-cache-dir torch --index-url https://download.pytorch.org/whl/cpu
+
+# Copy the repo code in (the tutorial code IS the deliverable)
+COPY deploy/torchrun/hello_distributed.py /workspace/deploy/torchrun/hello_distributed.py
+
+# torchrun ships with torch — nothing extra to install.
+# Note: explicit --rdzv-backend=c10d keeps rendezvous behavior consistent
+# across environments and eases the later move to multi-node (see docs).
+CMD ["torchrun", "--nproc-per-node=2", "--rdzv-backend=c10d", "--rdzv-endpoint=localhost:29400", "deploy/torchrun/hello_distributed.py", "--backend", "gloo"]

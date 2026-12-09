@@ -1,0 +1,25 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+build/
+dist/
+
+# Virtual envs
+.venv/
+venv/
+
+# Training artifacts
+out/
+checkpoints/
+*.pth
+
+# Data (downloaded at runtime; see model/README.md)
+data/
+!data/.gitkeep
+
+# Editor / OS
+.idea/
+.vscode/
+.DS_Store

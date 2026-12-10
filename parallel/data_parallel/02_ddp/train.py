@@ -23,13 +23,18 @@ the knobs below expose it:
 from __future__ import annotations
 
 import argparse
+import sys
+from pathlib import Path
+
+# torchrun executes this file by path — make the repo root importable first.
+sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 
 import torch
 from torch import optim
 import torch.distributed as dist
 import torch.nn.parallel as parallel
 
-from parallel.data_parallel.common import CommsMeter, REPO_ROOT, dp_logger
+from parallel.data_parallel.common import REPO_ROOT
 from tests.utils import set_seed
 
 REPO_ROOT  # noqa: F401  (import side effect: repo root on sys.path)
@@ -126,22 +131,25 @@ def main() -> None:
     parser.add_argument("--seed", type=int, default=42)
     args = parser.parse_args()
 
-    from parallel.data_parallel.common import dp_init
+    from parallel.data_parallel.common import dp_init, meter_summary, metered_entry
 
     rank, world_size, backend = dp_init()
-    log = dp_logger(rank)
-    meter = CommsMeter(rank=rank)
-    meter.install()
-    records = run_ddp(
-        rank=rank, world_size=world_size, steps=args.steps, size=args.size,
-        batch_size=args.batch_size, max_length=args.max_length,
-        bucket_cap_mb=args.bucket_cap_mb, seed=args.seed, log=log,
+    out = metered_entry(
+        run_ddp, rank, world_size,
+        steps=args.steps, size=args.size, batch_size=args.batch_size,
+        max_length=args.max_length, bucket_cap_mb=args.bucket_cap_mb, seed=args.seed,
     )
-    meter.uninstall()
     if rank == 0:
-        print(meter.summary("ddp"), flush=True)
+        print(meter_summary(out["meter"], "ddp"), flush=True)
     dist.barrier()
     dist.destroy_process_group()
+
+
+def run_metered(rank: int, world_size: int, **kw) -> dict:
+    """Metered entry for the tests: ``{"records", "meter"}``."""
+    from parallel.data_parallel.common import metered_entry
+
+    return metered_entry(run_ddp, rank, world_size, **kw)
 
 
 if __name__ == "__main__":

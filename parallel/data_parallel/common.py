@@ -46,7 +46,7 @@ DTYPE_BYTES = {torch.float32: 4, torch.float64: 8, torch.float16: 2, torch.bfloa
 _WRAPPED_OPS = (
     "all_reduce", "all_gather_into_tensor", "reduce_scatter_tensor",
     "broadcast", "all_gather_single", "reduce_scatter_single",
-    "all_gather", "reduce_scatter",
+    "all_gather", "reduce_scatter", "reduce",
 )
 
 
@@ -96,6 +96,25 @@ def dp_build_model(cfg: BaselineConfig):
 
 def model_numel(model: torch.nn.Module) -> int:
     return sum(p.numel() for p in model.parameters())
+
+
+def metered_entry(run_fn, rank: int, world_size: int, **kwargs):
+    """Run a chapter's ``run_*`` with a CommsMeter installed; returns
+    ``{"records": [...], "meter": {...}}`` — the shape the mechanism-
+    visualization tests (and the torchrun mains) consume."""
+    meter = CommsMeter(rank=rank)
+    meter.install()
+    records = run_fn(rank=rank, world_size=world_size, log=dp_logger(rank), **kwargs)
+    meter.uninstall()
+    return {"records": records, "meter": meter.as_dict()}
+
+
+def meter_summary(meter_dict: dict, title: str = "") -> str:
+    """Render an ``as_dict`` meter snapshot as the one-line-per-op summary."""
+    lines = [f"[comms] {title} total={meter_dict['total_bytes'] / 1e6:.2f} MB"]
+    for op, s in meter_dict["ops"].items():
+        lines.append(f"[comms]   {op:26s} x{s['count']:<5d} {s['bytes'] / 1e6:10.2f} MB")
+    return "\n".join(lines)
 
 
 # ------------------------------------------------------------------- meter --
@@ -158,6 +177,8 @@ class CommsMeter:
                 t = args[1] if len(args) > 1 else kwargs.get("input", kwargs.get("input_tensor"))
             elif op in ("all_gather", "reduce_scatter"):  # legacy list forms
                 t = (args[1] if len(args) > 1 else kwargs.get("tensor"))[0]
+            elif op == "reduce":
+                t = args[0] if args else kwargs.get("tensor")
             else:
                 return
             nbytes = t.numel() * DTYPE_BYTES.get(t.dtype, t.element_size())
@@ -342,6 +363,8 @@ __all__ = [
     "dp_init",
     "dp_logger",
     "load_chapter",
+    "meter_summary",
+    "metered_entry",
     "model_numel",
     "seed_rank",
     "spawn_dp",

@@ -35,6 +35,11 @@ single-process baseline (the AGENTS.md equivalence contract).
 from __future__ import annotations
 
 import argparse
+import sys
+from pathlib import Path
+
+# torchrun executes this file by path — make the repo root importable first.
+sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 
 import torch
 from torch import optim
@@ -42,7 +47,6 @@ from torch import optim
 import torch.distributed as dist
 
 from parallel.data_parallel.common import (
-    CommsMeter,
     REPO_ROOT,
     dp_logger,
 )
@@ -268,13 +272,21 @@ def spawn_main(rank: int, world_size: int, port: int, **kw) -> list[dict] | None
     if not dist.is_initialized():
         dist.init_process_group("gloo", rank=rank, world_size=world_size,
                                 init_method=f"tcp://127.0.0.1:{port}")
-    meter = CommsMeter(rank=rank)
-    meter.install()
-    records = run_naive_dp(rank=rank, world_size=world_size, log=dp_logger(rank), **kw)
-    meter.uninstall()
+    from parallel.data_parallel.common import metered_entry
+
+    out = metered_entry(run_naive_dp, rank, world_size, **kw)
     if rank == 0:
-        print(meter.summary("naive-dp"), flush=True)
-    return records
+        import json
+
+        print(json.dumps(out["meter"]["ops"]), flush=True)
+    return out["records"]
+
+
+def run_metered(rank: int, world_size: int, **kw) -> dict:
+    """Metered entry for the tests: ``{"records", "meter"}``."""
+    from parallel.data_parallel.common import metered_entry
+
+    return metered_entry(run_naive_dp, rank, world_size, **kw)
 
 
 def main() -> None:

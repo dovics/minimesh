@@ -24,6 +24,11 @@ primitives are backend-agnostic; only symmetric-memory fast paths need NCCL.
 from __future__ import annotations
 
 import argparse
+import sys
+from pathlib import Path
+
+# torchrun executes this file by path — make the repo root importable first.
+sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 
 import torch
 from torch import optim
@@ -31,9 +36,7 @@ from torch import optim
 import torch.distributed as dist
 
 from parallel.data_parallel.common import (
-    CommsMeter,
     REPO_ROOT,
-    dp_logger,
 )
 from tests.utils import set_seed
 
@@ -133,16 +136,22 @@ def main() -> None:
         dist.init_process_group("gloo", rank=int(os.environ["RANK"]),
                                 world_size=int(os.environ["WORLD_SIZE"]), init_method="env://")
     rank, world_size = dist.get_rank(), dist.get_world_size()
-    meter = CommsMeter(rank=rank)
-    meter.install()
-    records = run_fsdp(rank=rank, world_size=world_size, steps=args.steps, size=args.size,
-                       batch_size=args.batch_size, max_length=args.max_length, seed=args.seed,
-                       reshard_after_forward=not args.no_reshard, log=dp_logger(rank))
-    meter.uninstall()
+    out = run_metered(rank=rank, world_size=world_size, steps=args.steps, size=args.size,
+                      batch_size=args.batch_size, max_length=args.max_length, seed=args.seed,
+                      reshard_after_forward=not args.no_reshard)
     if rank == 0:
-        print(meter.summary("fsdp2"), flush=True)
+        from parallel.data_parallel.common import meter_summary
+
+        print(meter_summary(out["meter"], "fsdp2"), flush=True)
     dist.barrier()
     dist.destroy_process_group()
+
+
+def run_metered(rank: int, world_size: int, **kw) -> dict:
+    """Metered entry for the tests: ``{"records", "meter"}``."""
+    from parallel.data_parallel.common import metered_entry
+
+    return metered_entry(run_fsdp, rank, world_size, **kw)
 
 
 if __name__ == "__main__":

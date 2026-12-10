@@ -37,7 +37,7 @@ Without GPUs, L2 ships "image + verification checklist" marked as pending verifi
   - with a fixed seed, the per-step loss sequence, gradient norms, and parameter snapshots must match the baseline;
   - fp32 tolerances are strict (default `atol=1e-6, rtol=1e-5`); bf16 experiments may relax them but must be labeled;
   - **silent deviation is never tolerated**: a failing equivalence test blocks merge.
-- Equivalence tooling lives in `tests/` (the harness lands with the model chapter) and is reused by later chapters.
+- Equivalence tooling lives in `tests/` (`equivalence.py`: `run_baseline` / `compare_runs`, golden archive in `tests/golden/`) and is reused by later chapters — a chapter's test regenerates the baseline in-process with the same seed and calls `compare_runs`; `tests/golden/baseline.json` is the committed tripwire.
 - Commit messages and PR descriptions must name the equivalence tests that passed (e.g. `tests/test_dp_equivalence.py::test_loss_matches_baseline`).
 
 ## model/ ↔ parallel/ integration contract
@@ -49,7 +49,8 @@ Without GPUs, L2 ships "image + verification checklist" marked as pending verifi
 ## Code style
 
 - Python 3.10+; type hints where practical; tutorial code favors **readability**, key mechanisms must have comments explaining the "why".
-- All randomness goes through `tests/utils.py::set_seed` (once the model chapter lands); bare `torch.manual_seed` scattered in business code is not allowed.
+- All randomness goes through `tests/utils.py::set_seed`; bare `torch.manual_seed` scattered in business code is not allowed.
+- Data order is never hand-rolled: `model/dataset.py::shard_permutation(seed, epoch, rank, world_size)` is the single source (per-epoch randperm, rank-sharded), reused by every parallel chapter.
 - Communication code chooses its backend (gloo/nccl) explicitly and states which verification tier uses it.
 - No heavyweight dependencies; the core is only `torch` + `transformers` (upstream model dependency), recorded in the root `requirements.txt`.
 - Every chapter README must include: brief theory, run commands, expected output samples.

@@ -43,7 +43,7 @@ git subtree pull --prefix=model minimind master --squash
 
 | Upstream dir/file | Embedded? | Why |
 |---|---|---|
-| `dataset/lm_dataset.py` (260 lines; Pretrain/SFT/DPO/RLAIF/AgentRL dataset classes) | ❌ | depends on the heavy HuggingFace `datasets` library, and its SFT/DPO preprocessing is coupled to the upstream chat template; the equivalence comparison only needs the simple "`{"text": ...}` → tokenize → next-token" pipeline, written by hand (~50 lines) in `model/baseline.py` — more transparent and easier to instrument with per-chapter metrics |
+| `dataset/lm_dataset.py` (260 lines; Pretrain/SFT/DPO/RLAIF/AgentRL dataset classes) | ❌ | depends on the heavy HuggingFace `datasets` library, and its SFT/DPO preprocessing is coupled to the upstream chat template; the equivalence comparison only needs the simple "`{"text": ...}` → tokenize → next-token" pipeline, written by hand in `model/dataset.py` (~90 lines, semantics aligned with the upstream `PretrainDataset`) — more transparent and easier to instrument with per-chapter metrics |
 | `trainer/` (pretrain/SFT/DPO/GRPO/PPO training scripts, ~1800 lines) | ❌ | hardwired to CUDA + NCCL (incompatible with the L1 CPU/gloo tier); upstream has no TP/PP content beyond DDP anyway — that is exactly this tutorial's self-written core |
 | `scripts/`, `eval_llm.py` (API server, web demo, eval tools) | ❌ | inference/demo tooling, unrelated to a distributed-training tutorial |
 | `images/`, `CODE_OF_CONDUCT.md`, `README*` | ❌ | upstream promo/image assets, not code |

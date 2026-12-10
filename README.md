@@ -21,7 +21,7 @@ L3  multi-node K8s + RDMA    GPU Operator + Multus + SR-IOV         → cross-no
 ## Layout
 
 ```
-model/      The official MiniMind model (vendored upstream code + official tokenizer, ~13M/~26M/~64M configurable)
+model/      The official MiniMind model (vendored upstream code + official tokenizer) + data pipeline + baseline.py (13M/26M/64M presets)
 parallel/   Distributed-parallelism chapters: data_parallel (DP/DDP/ZeRO/FSDP), tensor_parallel (Megatron TP), pipeline_parallel (GPipe/1F1B) (in progress)
 deploy/     Container images (CPU/CUDA) + kind cluster + torchrun multi-pod manifests
 docs/       Environment setup, RDMA multi-node deployment, etc.
@@ -76,7 +76,24 @@ Without GPUs this tier ships only the image and a verification checklist (see `d
 From simple to advanced; each topic is a self-contained, runnable chapter:
 
 1. **Getting started: environment & first distributed program** (done): two images, local kind cluster, torchrun hello-world
-2. **Mini model & single-process baseline**: official MiniMind model (vendored) + fixed-seed equivalence harness
+2. **Single-process baseline: train the official MiniMind model** (done): vendored model + data pipeline (`model/dataset.py`) + baseline (`model/baseline.py`) + equivalence harness & golden archive (`tests/`)
+
+   ```bash
+   # download the official pretraining data once (~1.2GB, gitignored; mirror supported)
+   curl -L -C - -o data/pretrain_t2t_mini.jsonl \
+     https://hf-mirror.com/datasets/jingyaogong/minimind_dataset/resolve/main/pretrain_t2t_mini.jsonl
+
+   # 50 optimizer steps, tiny preset; loss curve → out/baseline/loss_curve.*.json/csv
+   python model/baseline.py --steps 50 --size tiny
+
+   # determinism self-check: same seed twice → step-identical curves (exits 1 on drift)
+   python model/baseline.py --steps 50 --size tiny --determinism-selfcheck
+
+   # equivalence harness + golden archive (what every parallel chapter is tested against)
+   python -m pytest tests/
+   ```
+
+   Expected output (excerpt): `[baseline] step 5/5 loss=8.3448 gnorm=1.5431 …` — loss starts at ≈ ln(6400) ≈ 8.76 and falls from the first steps. Details, presets (13M/26M/64M) and upstream-log comparison: [`model/README.md`](model/README.md) and [`tests/README.md`](tests/README.md).
 3. **Data parallelism**: naive DP → DDP → ZeRO-1 → FSDP
 4. **Tensor parallelism**: Megatron-style TP
 5. **Pipeline parallelism**: GPipe → 1F1B

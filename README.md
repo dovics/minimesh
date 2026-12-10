@@ -30,6 +30,21 @@ tests/      Numerical-equivalence tooling: every parallel implementation must ma
 
 Directories marked "in progress" have READMEs describing the plan and will be filled in as the tutorial progresses.
 
+### Data parallelism (chapter M2, complete)
+
+```bash
+# the four DP modes, one command each (L1: CPU + gloo, no GPU required)
+torchrun --nproc-per-node 4 parallel/data_parallel/01_naive/naive_dp.py --steps 30
+torchrun --nproc-per-node 4 parallel/data_parallel/02_ddp/train.py    --steps 30
+torchrun --nproc-per-node 4 parallel/data_parallel/03_zero1/train.py  --steps 30
+torchrun --nproc-per-node 4 parallel/data_parallel/04_fsdp/train.py   --steps 30
+
+# fixed-seed numerical equivalence vs the single-process baseline (the hard rule)
+python -m pytest tests/test_dp_equivalence.py -v
+```
+
+See [`parallel/data_parallel/README.md`](parallel/data_parallel/README.md) for the per-chapter mechanism notes and the comms/memory comparison tables.
+
 ## Quick start
 
 ### 0. Prerequisites
